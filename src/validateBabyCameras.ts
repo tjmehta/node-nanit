@@ -18,12 +18,11 @@ export type CameraType = {
   privateAddress: string // // `${ip}:${port}`
   speaker: boolean
 }
-console.log(BaseError)
 class InvalidBabiesError extends BaseError<{ json: {} }> {}
 class InvalidCameraError extends BaseError<{ camera: {} }> {}
 
 export default function validateBabyCameras(json: any): Array<CameraType> {
-  if (typeof json != 'object') {
+  if (json == null || typeof json != 'object') {
     throw new InvalidBabiesError('invalid babies response', { json })
   }
   if (!Array.isArray(json.babies)) {
@@ -31,13 +30,17 @@ export default function validateBabyCameras(json: any): Array<CameraType> {
   }
   return json.babies
     .map((baby: any) => {
-      return validateCamera(baby.camera)
+      const babyUid = baby?.uid ?? baby?.camera?.baby_uid
+      if (typeof babyUid != 'string' || babyUid.trim() === '') {
+        throw new InvalidBabiesError('invalid baby uid', { json })
+      }
+      return validateCamera(baby.camera, babyUid)
     })
     .filter((camera: CameraType | null) => camera != null)
 }
 
-function validateCamera(camera: any): CameraType | null {
-  if (typeof camera != 'object') {
+function validateCamera(camera: any, babyUid: string): CameraType | null {
+  if (camera == null || typeof camera != 'object') {
     throw new InvalidCameraError('invalid camera', { camera })
   }
   if (typeof camera.uid != 'string') {
@@ -69,7 +72,6 @@ function validateCamera(camera: any): CameraType | null {
 
   const {
     uid,
-    baby_uid,
     mode,
     connected,
     hardware,
@@ -81,7 +83,7 @@ function validateCamera(camera: any): CameraType | null {
 
   return {
     uid,
-    babyUid: baby_uid,
+    babyUid,
     mode,
     connected,
     hardware,

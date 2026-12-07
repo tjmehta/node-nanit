@@ -11,6 +11,12 @@ const RTMP_PORT = get('RTMP_PORT').default(1935).asPortNumber()
 const NANIT_CAMERA_STOP_DELAY = get('NANIT_CAMERA_STOP_DELAY')
   .default(3 * 60 * 1000)
   .asIntPositive()
+// The camera can accept a start request (HTTP 200) and never connect to RTMP.
+// Without a deadline the status sticks at START_RESPONDED and every new viewer
+// skips the start request, so the stream stays down until a restart.
+const NANIT_CAMERA_PUBLISH_TIMEOUT = get('NANIT_CAMERA_PUBLISH_TIMEOUT')
+  .default(30 * 1000)
+  .asIntPositive()
 
 class StreamSubscribersError extends BaseError<{
   cameraUid: string
@@ -124,6 +130,7 @@ export class CameraStreamManager {
   private streamSubscribers: StreamSubscribers
   private nanitManager: NanitManager
   private stopStreamAbortController: AbortController | undefined
+  private startRespondedAt = 0
 
   static rtmpPath(cameraUid: string, opts: { leadingSlash?: boolean } = {}) {
     return `${opts.leadingSlash ? '/' : ''}${cameraUid}`
@@ -191,7 +198,16 @@ export class CameraStreamManager {
 
     console.log('[CameraStreamManager] startStream', debug)
 
-    if (
+    const startStale =
+      status === CameraStreamStatus.START_RESPONDED &&
+      Date.now() - this.startRespondedAt > NANIT_CAMERA_PUBLISH_TIMEOUT
+
+    if (startStale) {
+      console.warn(
+        '[CameraStreamManager] startStream: camera never published, retrying',
+        debug,
+      )
+    } else if (
       status === CameraStreamStatus.START_REQUESTED ||
       status === CameraStreamStatus.START_RESPONDED ||
       status === CameraStreamStatus.PUBLISHING
@@ -259,7 +275,11 @@ export class CameraStreamManager {
           status: this.cameraStreamStatus,
         },
       )
-      this.cameraStreamStatus = CameraStreamStatus.START_RESPONDED
+      // the camera may already be publishing; don't regress that status
+      if (this.cameraStreamStatus === CameraStreamStatus.START_REQUESTED) {
+        this.cameraStreamStatus = CameraStreamStatus.START_RESPONDED
+        this.startRespondedAt = Date.now()
+      }
     } catch (_err: any) {
       const err = CameraStreamManagerError.wrap(
         _err,

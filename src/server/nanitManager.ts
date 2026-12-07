@@ -22,14 +22,12 @@ class NanitAuthCache {
   }
 
   async set(key: NanitAuthCacheKeys, value: any) {
-    console.log('[NanitAuthCache set]', key, value)
     return writeFile(this.getPath(key), JSON.stringify(value))
   }
 
   async get(key: NanitAuthCacheKeys) {
     try {
       const data = await readFile(this.getPath(key), 'utf8')
-      console.log('[NanitAuthCache get]', key, data)
       return JSON.parse(data)
     } catch (e: any) {
       if (e.code === 'ENOENT') return null
@@ -57,7 +55,6 @@ class NanitAuthCache {
       const path = this.getPath(key)
       console.log('[NanitAuthCache getSync] path', key, path)
       const data = readFileSync(path, 'utf8')
-      console.log('[NanitAuthCache getSync] data', key, data)
       return JSON.parse(data)
     } catch (e: any) {
       if (e.code === 'ENOENT') {
