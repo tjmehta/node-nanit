@@ -1,20 +1,28 @@
 name: Publish package to npm
-on: 
+on:
   push:
     tags:
       - 'v*'
+
+# npm trusted publishing: the registry accepts this workflow's OIDC token, so
+# no NPM_TOKEN secret is needed. Configured on npmjs.com for nanit-camera
+# (repo tjmehta/node-nanit, workflow npm-publish.yml, environment NPM).
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
     environment: NPM
-
     steps:
-      - uses: actions/checkout@v1
-      - uses: actions/setup-node@v1
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 16
-      - run: npm install
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
       - run: npm test
-      - uses: JS-DevTools/npm-publish@v1
-        with:
-          token: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish
