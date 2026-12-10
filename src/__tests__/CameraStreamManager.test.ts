@@ -60,4 +60,28 @@ describe('CameraStreamManager', () => {
 
     expect(nanit.startStreaming).toHaveBeenCalledTimes(1)
   })
+
+  it('drops a stalled publish and starts again for its viewers', async () => {
+    const { manager, nanit } = setup()
+    await manager.addSubscriber('viewer-1')
+    manager.streamPublishing()
+
+    const drop = jest.fn(() => manager.streamDonePublishing())
+    await manager.restartStalledStream(drop)
+
+    expect(drop).toHaveBeenCalledTimes(1)
+    expect(nanit.startStreaming).toHaveBeenCalledTimes(2)
+    expect(nanit.stopStreaming).not.toHaveBeenCalled()
+  })
+
+  it('drops a stalled publish nobody watches without starting it', async () => {
+    const { manager, nanit } = setup()
+    manager.streamPublishing()
+
+    const drop = jest.fn(() => manager.streamDonePublishing())
+    await manager.restartStalledStream(drop)
+
+    expect(drop).toHaveBeenCalledTimes(1)
+    expect(nanit.startStreaming).not.toHaveBeenCalled()
+  })
 })

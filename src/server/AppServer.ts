@@ -17,6 +17,7 @@ import mqtt from 'async-mqtt'
 import { CameraStreamManager } from '../CameraStreamManager'
 import EventEmitter from 'events'
 import context from 'node-media-server/src/node_core_ctx.js'
+import watchPublisher from '../utils/watchPublisher'
 import BaseError from 'baseerr'
 
 class AppServerError extends BaseError {}
@@ -58,6 +59,10 @@ const HTTP_PORT = get('HTTP_PORT').default(3000).asPortNumber()
 const RTMP_HOST = get('RTMP_HOST').required().asString()
 const RTMP_PORT = get('RTMP_PORT').default(1935).asPortNumber()
 const RTMP_HTTP_PORT = get('RTMP_PORT').default(8000).asPortNumber()
+// No media from a publisher for this long drops and restarts it (watchPublisher).
+const NANIT_PUBLISH_STALL_TIMEOUT = get('NANIT_PUBLISH_STALL_TIMEOUT')
+  .default(10 * 1000)
+  .asIntPositive()
 const NANIT_EVENTS_POLLING_TYPES = get('NANIT_EVENTS_POLLING_TYPES')
   .default(`${CameraMessageType.MOTION},${CameraMessageType.SOUND}`)
   .asArray() as CameraMessageType[]
@@ -437,6 +442,18 @@ class AppServer extends AbstractStartable {
       }
 
       cameraStreamManager.streamPublishing()
+      watchPublisher(id, NANIT_PUBLISH_STALL_TIMEOUT, (session, stalledMs) => {
+        console.warn('[RTMP] publisher stalled: restarting stream', {
+          cameraUid,
+          id,
+          stalledMs,
+        })
+        cameraStreamManager
+          .restartStalledStream(() => session.reject())
+          .catch((err) =>
+            console.warn('[RTMP] publisher stalled: restart error', { id, err }),
+          )
+      })
     })
 
     // nms.on('postPublish', (id, path, args) => {

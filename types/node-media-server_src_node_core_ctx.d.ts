@@ -1,8 +1,13 @@
 declare module 'node-media-server/src/node_core_ctx.js' {
   import { EventEmitter } from 'events'
+  import { Socket } from 'net'
 
   interface Session {
     id: string
+    // RTMP sessions only
+    isPublishing?: boolean
+    socket?: Socket
+    reject(): void
   }
 
   interface Publisher {

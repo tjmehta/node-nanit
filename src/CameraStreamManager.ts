@@ -369,6 +369,20 @@ export class CameraStreamManager {
     },
   )
 
+  // The publish stopped sending media (see utils/watchPublisher). Drop
+  // the frozen RTMP session (donePublish marks it done), then start again if
+  // anyone is watching; their idle RTMP sessions resume on the new publish.
+  // Same path as an unexpected publish drop, which recovers in ~2 s.
+  async restartStalledStream(dropPublisher: () => void) {
+    console.warn('[CameraStreamManager] restartStalledStream', {
+      cameraUid: this.cameraUid,
+      status: this.cameraStreamStatus,
+      subscribers: this.streamSubscribers.size,
+    })
+    dropPublisher()
+    if (this.streamSubscribers.size > 0) await this.startStream()
+  }
+
   scheduleStopStream = memoizeConcurrent(async () => {
     const debug = {
       cameraUid: this.cameraUid,
