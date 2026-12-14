@@ -73,6 +73,8 @@ const MQTT_URL = get('MQTT_URL').required().asString()
 const MQTT_USERNAME = get('MQTT_USERNAME').asString()
 const MQTT_PASSWORD = get('MQTT_PASSWORD').asString()
 const MQTT_PREFIX = get('MQTT_PREFIX').default('nanit').asString()
+// app.ts exits 8 s after SIGTERM; leave time to close sockets after this
+const STOP_STREAMS_TIMEOUT = 4000
 
 function cameraRtmpUrl(cameraUid: string): string {
   return `rtmp://${RTMP_HOST}:${RTMP_PORT}/live/${cameraUid}`
@@ -128,8 +130,13 @@ class AppServer extends AbstractStartable {
     console.log('stopping app server')
     this.stopPollingCameraMessages()
     // camera first: stop its stream and close our socket so it isn't left
-    // holding a stream or a connection for a client that is gone
-    await this.stopStreamingAll()
+    // holding a stream or a connection for a client that is gone. A camera
+    // that doesn't answer must not keep the sockets from closing before the
+    // process deadline.
+    await Promise.race([
+      this.stopStreamingAll(),
+      new Promise((resolve) => setTimeout(resolve, STOP_STREAMS_TIMEOUT)),
+    ])
     await this.nanitManager.get().cameraSocketsManager.closeAll()
     this.httpServer?.closeAllConnections()
     await new Promise<void>((resolve, reject) =>

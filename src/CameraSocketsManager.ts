@@ -18,6 +18,8 @@ type CameraSocketsManagerOpts = {
 }
 
 const DEFAULT_KEEPALIVE_INTERVAL = 1000 * 20
+// the close frame goes out at once; this only bounds the wait for the ack
+const CLOSE_ACK_TIMEOUT = 1000 * 3
 const KEEPALIVE_MESSAGE = proto.Message.encode(
   proto.Message.create({ type: proto.Message.Type.KEEPALIVE }),
 ).finish()
@@ -199,7 +201,7 @@ export class CameraSocketsManager {
       const timeoutId = setTimeout(() => {
         ws.terminate()
         resolve()
-      }, this.opts.handshakeTimeout)
+      }, CLOSE_ACK_TIMEOUT)
       ws.once('close', () => {
         clearTimeout(timeoutId)
         resolve()
