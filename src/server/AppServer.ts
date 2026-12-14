@@ -127,6 +127,11 @@ class AppServer extends AbstractStartable {
   async _stop(opts?: StopOptsType): Promise<void> {
     console.log('stopping app server')
     this.stopPollingCameraMessages()
+    // camera first: stop its stream and close our socket so it isn't left
+    // holding a stream or a connection for a client that is gone
+    await this.stopStreamingAll()
+    await this.nanitManager.get().cameraSocketsManager.closeAll()
+    this.httpServer?.closeAllConnections()
     await new Promise<void>((resolve, reject) =>
       this.httpServer?.close((err) => {
         if (err) return reject(err)
@@ -134,7 +139,6 @@ class AppServer extends AbstractStartable {
       }),
     )
     await this.mqtt?.end()
-    await this.stopStreamingAll()
     this.nms?.stop()
   }
 
@@ -820,10 +824,15 @@ class AppServer extends AbstractStartable {
   }
 
   private async stopStreamingAll() {
-    this.cameraStreamManagers.forEach((cameraStreamManager) => {
-      cameraStreamManager.stopStream({ force: true })
-    })
+    const managers = [...this.cameraStreamManagers.values()]
     this.cameraStreamManagers.clear()
+    await Promise.all(
+      managers.map((cameraStreamManager) =>
+        cameraStreamManager.stopStream({ force: true }).catch((err) => {
+          console.warn('stopStreamingAll: error', { err })
+        }),
+      ),
+    )
   }
 }
 
